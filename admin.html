@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Admin</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}body{background:#0b1020;color:#fff;font-family:Arial,"Hind Siliguri","Noto Sans Bengali",sans-serif;padding:14px}
+.hide{display:none!important}.box{max-width:380px;margin:12vh auto;display:grid;gap:12px}h1{font-size:22px}
+input{font:inherit;color:#fff;background:#1a2140;border:1px solid #33407a;border-radius:12px;padding:13px;width:100%}
+button{font:inherit;color:#fff;background:#4b5bd6;border:0;border-radius:12px;padding:11px 14px;cursor:pointer}.g{background:#fff;color:#14142b;font-weight:700}
+#err{color:#ffb4c0;font-size:14px;min-height:18px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.note{opacity:.65;font-size:12px;margin-bottom:12px;line-height:1.5}
+.u{background:#141b36;border:1px solid #2a346b;border-radius:16px;padding:12px;margin-bottom:10px;display:grid;gap:8px}
+.h{display:flex;align-items:center;gap:10px}.av{width:42px;height:42px;border-radius:50%;background:#4b5bd6 center/cover;display:grid;place-items:center;font-weight:700;flex:none}
+.h div{min-width:0}.h b{display:block}.h small{opacity:.7}.d{width:10px;height:10px;border-radius:50%;background:#31c24d;display:inline-block;margin-right:5px}
+.c{font-size:13px;opacity:.85}.r{display:flex;gap:8px}.r button{flex:1}.bl{background:#d9344f}.wn{background:#c98a10}.tag{color:#ff6b81;font-weight:700}
+</style></head><body>
+<div id="login" class="box"><h1>অ্যাডমিন লগইন</h1>
+<button id="gg" class="g">Google দিয়ে লগইন</button>
+<input id="em" placeholder="ইমেইল বা ইউজারনেম" autocapitalize="none"><input id="pw" type="password" placeholder="পাসওয়ার্ড">
+<div id="err"></div><button id="go">লগইন</button></div>
+<div id="panel" class="hide"><div class="top"><h1>অ্যাডমিন প্যানেল</h1><button id="out">লগআউট</button></div>
+<div class="note">এখানে মেসেজের লেখা দেখা যায় না, শুধু কার্যকলাপের সংখ্যা (সাম্প্রতিক ১০০০টি ঘটনা থেকে)।</div><div id="list"></div></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut,GoogleAuthProvider,signInWithPopup,signInWithRedirect} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,collection,query,orderBy,limit,onSnapshot,updateDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const firebaseConfig={
+  apiKey:"AIzaSyBOsphfbqYmzQvRrmsduX-dOwg9_ydWsBQ",
+  authDomain:"adda-chat-6f3f1.firebaseapp.com",
+  projectId:"adda-chat-6f3f1",
+  appId:"1:699677964208:web:4f8dce99ff6625887dc875"
+};
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),$=q=>document.querySelector(q);
+let users={},logs=[],subs=[];
+const show=id=>['login','panel'].forEach(k=>$('#'+k).classList.toggle('hide',k!==id));
+const er=m=>$('#err').textContent=m;
+$('#go').onclick=async()=>{er('');try{let e=$('#em').value.trim();if(!e.includes('@')){const d=await getDoc(doc(db,'usernames',e.toLowerCase()));if(!d.exists())return er('ইউজার পাওয়া যায়নি');e=d.data().email}await signInWithEmailAndPassword(auth,e,$('#pw').value)}catch(x){er(x.code||x.message)}};
+$('#gg').onclick=async()=>{er('');const p=new GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});try{await signInWithPopup(auth,p)}catch(x){if(x.code==='auth/popup-blocked')signInWithRedirect(auth,p);else er(x.code||x.message)}};
+$('#out').onclick=()=>signOut(auth);
+onAuthStateChanged(auth,async u=>{
+  subs.forEach(f=>f());subs=[];
+  if(!u)return show('login');
+  let ok=false;try{ok=(await getDoc(doc(db,'admins',u.uid))).exists()}catch{}
+  if(!ok){er('এই অ্যাকাউন্ট অ্যাডমিন নয়');return signOut(auth)}
+  show('panel');
+  subs.push(onSnapshot(collection(db,'users'),s=>{users={};s.forEach(x=>users[x.id]={id:x.id,...x.data()});draw(u.uid)}));
+  subs.push(onSnapshot(query(collection(db,'logs'),orderBy('at','desc'),limit(1000)),s=>{logs=s.docs.map(x=>x.data());draw(u.uid)}));
+});
+const on=u=>u.online&&Date.now()-(u.lastActive||0)<80000;
+const ago=t=>{const m=Math.floor((Date.now()-t)/6e4);return m<1?'এইমাত্র':m<60?m+' মিনিট আগে':m<1440?Math.floor(m/60)+' ঘণ্টা আগে':Math.floor(m/1440)+' দিন আগে'};
+function draw(me){
+  const c={};logs.forEach(l=>{(c[l.uid]=c[l.uid]||{})[l.type]=((c[l.uid]||{})[l.type]||0)+1});
+  const box=$('#list');box.innerHTML='';
+  Object.values(users).filter(u=>u.id!==me).sort((a,b)=>(b.lastActive||0)-(a.lastActive||0)).forEach(u=>{
+    const k=c[u.id]||{},el=document.createElement('div');el.className='u';
+    el.innerHTML='<div class="h"><div class="av"></div><div><b></b><small></small></div></div><div class="c"></div><div class="r"><button class="bl"></button><button class="wn">সতর্ক করুন</button></div>';
+    const av=el.querySelector('.av');if(u.photo&&/^data:image\//.test(u.photo))av.style.backgroundImage='url("'+u.photo+'")';else av.textContent=(u.username||'?')[0].toUpperCase();
+    el.querySelector('b').textContent=(u.name||u.username)+(u.blocked?' 🚫':'');
+    const sm=el.querySelector('small');if(on(u)){const d=document.createElement('i');d.className='d';sm.append(d,'@'+u.username+' · অনলাইনে')}else sm.textContent='@'+u.username+(u.lastActive?' · '+ago(u.lastActive)+' ছিল':'');
+    el.querySelector('.c').textContent='মেসেজ '+(k.text||0)+' · ভয়েস '+(k.audio||0)+' · ছবি '+(k.image||0)+' · কল '+((k.call||0)+(k.video||0))+' · ওপেন '+(k.open||0)+(u.warn?' · সতর্ক করা হয়েছে':'');
+    const b=el.querySelector('.bl');b.textContent=u.blocked?'আনব্লক':'ব্লক করুন';
+    b.onclick=()=>confirm((u.blocked?'আনব্লক':'ব্লক')+' করবেন?')&&updateDoc(doc(db,'users',u.id),{blocked:!u.blocked}).catch(e=>alert(e.code));
+    el.querySelector('.wn').onclick=()=>{const t=prompt('সতর্কবার্তা লিখুন','এটা করা ঠিক না। আবার করলে আইডি ব্লক করা হবে।');if(t&&t.trim())updateDoc(doc(db,'users',u.id),{warn:{text:t.trim(),at:Date.now()}}).catch(e=>alert(e.code))};
+    box.appendChild(el);
+  });
+  if(!box.children.length)box.textContent='কোনো ইউজার নেই';
+}
+</script></body></html>
